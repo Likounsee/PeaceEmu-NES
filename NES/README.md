@@ -4,7 +4,7 @@ Cœur matériel Nintendo Entertainment System en Rust. Le but est de fournir à 
 
 ## État en un coup d'œil
 
-**Avancement estimé : 73 %.** Cette estimation porte sur le travail d'ingénierie du cœur ; elle ne mesure ni la couverture des lignes, ni le taux de jeux compatibles.
+**Avancement estimé : 82 % (estimation d'ingénierie, photographie au 10 décembre 2026).** Cette estimation ne mesure ni la couverture des lignes, ni le taux de jeux compatibles. Elle reste indicative : la validation matérielle et l'intégration hôte ne sont pas terminées.
 
 | Domaine | Estimation | Résumé |
 |---|---:|---|
@@ -18,6 +18,16 @@ Cœur matériel Nintendo Entertainment System en Rust. Le but est de fournir à 
 | Intégration hôte | 45 % | L'adaptateur et le parcours complet doivent être validés avec le dépôt principal |
 
 Les valeurs par domaine sont des estimations indicatives ; elles ne doivent pas être moyennées comme une métrique de compatibilité.
+
+## Mise à jour du 10 décembre 2026
+
+- **CPU/opcodes** : ajout d'une matrice de régression couvrant les 256 octets d'opcode. Chaque octet atteint un chemin d'exécution défini (instruction, opcode non officiel pris en charge ou JAM) sans erreur `UnsupportedOpcode`. Ce test valide la couverture de dispatch, pas la précision cycle par cycle de toutes les instructions.
+- **Machine/configuration** : une phase de démarrage PPU hors plage est désormais signalée par `MachineError::InvalidPpuStartupPhase` plutôt que par un panic ; une régression protège ce contrat.
+- **APU/Clippy** : les boucles de remise à zéro des compteurs, de construction du registre d'état et de comparaison des compteurs dans un test utilisent maintenant des itérateurs. Aucun changement de comportement fonctionnel visé.
+- **PPU/Clippy** : le test d'invalidation de fenêtre de fetch des sprites utilise un parcours mutable direct.
+- **CI** : le workflow « NES core checks » du commit `2be7f185cdea9558a25d786f53e4613000ddfd9e` a réussi sur Rust stable, Rust 1.78 et Windows. Le workflow « NES module CI » de ce même commit comprend les diagnostics Blargg CPU/PPU/APU/MMC3, les tests DMA et le build desktop ; son résultat doit être consulté séparément et n'est pas assimilé à une réussite tant qu'il n'est pas terminé.
+
+Les quatre changements sont consultables dans [l'historique de la branche NES](https://github.com/Likounsee/PeaceEmu-NES/commits/NES). Le pourcentage global reste une estimation de maturité, pas une mesure de compatibilité.
 
 ## Dernière itération
 
