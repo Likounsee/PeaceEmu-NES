@@ -82,6 +82,8 @@ pub struct Ppu {
     eval_oam: [[u8; 4]; 8],
     eval_indices: [u8; 8],
     eval_count: u8,
+    /// Active until the first post-eight-sprite in-range comparison.
+    eval_overflow_detection: bool,
     #[serde(with = "BigArray")]
     nametables: [u8; 4096],
     palette: [u8; 32],
@@ -156,7 +158,7 @@ impl Default for Ppu {
             sprite_line: u16::MAX,
             eval_n: 0, eval_n_steps: 0, eval_m: 0, eval_latch: 0xFF, eval_copying: false, eval_copy_byte: 0,
             eval_target_y: 0, eval_oam: [[0xFF; 4]; 8],
-            eval_indices: [0xFF; 8], eval_count: 0,
+            eval_indices: [0xFF; 8], eval_count: 0, eval_overflow_detection: false,
             nametables: [0; 4096], palette: [0; 32], v: 0, t: 0,
             fine_x: 0, write_latch: false, read_buffer: 0, open_bus: 0, open_bus_last_high: [0; 8],
             scanline: 261, dot: 0, odd_frame: false, odd_frame_skip_pending: false, frame_scroll_v: 0, frame_fine_x: 0,
@@ -1132,6 +1134,7 @@ impl Ppu {
             self.eval_copying = false;
             self.eval_copy_byte = 0;
             self.eval_count = 0;
+            self.eval_overflow_detection = false;
         }
         if !rendering_line || self.mask & 0x18 == 0 {
             return;
@@ -1233,6 +1236,9 @@ impl Ppu {
                 if self.eval_copy_byte >= 4 {
                     self.eval_copy_byte = 0;
                     self.eval_count += 1;
+                    if self.eval_count == 8 {
+                        self.eval_overflow_detection = true;
+                    }
                     self.eval_copying = false;
                 }
             }
@@ -1240,21 +1246,23 @@ impl Ppu {
             // After eight sprites, the hardware's broken n/m walk may compare
             // tile/attribute/X bytes as though they were Y coordinates.
             let top = sprite_eval_top(value);
-            // After secondary OAM fills, a hit behaves like a four-byte copy
-            // (m carries into n); a miss increments both n and m without carry.
-            // That broken miss path makes later tile/attribute/X bytes become
-            // Y-coordinate candidates and produces false-positive overflow.
-            if (self.eval_target_y as usize) >= top
-                && (self.eval_target_y as usize) < top + height
-            {
-                self.status |= 0x20;
-                self.eval_m = (self.eval_m + 1) & 3;
-                if self.eval_m == 0 {
+            // An out-of-range comparison after secondary OAM fills advances
+            // both n and m without carry, producing the diagonal overflow bug.
+            // The first in-range comparison sets overflow and disables that
+            // glitch; subsequent cycles resume normal n-only advancement.
+            if self.eval_overflow_detection {
+                if (self.eval_target_y as usize) >= top
+                    && (self.eval_target_y as usize) < top + height
+                {
+                    self.status |= 0x20;
+                    self.eval_overflow_detection = false;
+                } else {
                     self.advance_sprite_eval_n();
+                    self.eval_m = (self.eval_m + 1) & 3;
                 }
             } else {
                 self.advance_sprite_eval_n();
-                self.eval_m = (self.eval_m + 1) & 3;
+                self.eval_m = 0;
             }
             if self.eval_n_steps >= 64 {
                 self.sprite_line = self.eval_target_y as u16;
@@ -5340,6 +5348,29 @@ mod cycle_sprite_evaluator_regressions {
         ppu.tick(1);
         assert_ne!(ppu.status & 0x20, 0, "overflow is asserted on the compare dot");
         assert_eq!(ppu.eval_count, 8, "secondary OAM has retained exactly eight sprites");
+    }
+
+    #[test]
+    fn first_overflow_hit_disables_diagonal_scanning_and_resets_byte_index() {
+        let mut ppu = Ppu::new();
+        ppu.scanline = 0;
+        ppu.mask = 0x18;
+        for sprite in 0..8usize {
+            ppu.oam[sprite * 4] = 0;
+        }
+        // The ninth sprite is in range. Its tile byte also looks like Y=0;
+        // after the first hit the evaluator must stop treating it as another Y.
+        ppu.oam[8 * 4..8 * 4 + 4].copy_from_slice(&[0, 0, 0, 0]);
+
+        ppu.tick(132);
+
+        assert_ne!(ppu.status & 0x20, 0);
+        assert_eq!(ppu.eval_n, 9,
+            "after the first overflow hit, the evaluator advances to the next sprite");
+        assert_eq!(ppu.eval_m, 0,
+            "the post-hit evaluator must restore the normal Y-byte index");
+        assert!(!ppu.eval_overflow_detection,
+            "the diagonal overflow detector must latch off after its first hit");
     }
 
     #[test]
