@@ -2705,3 +2705,27 @@ mod reset_cycle_regressions {
     }
 }
 
+
+
+#[cfg(test)]
+mod opcode_matrix_regressions {
+    use super::*;
+
+    #[test]
+    fn every_opcode_byte_has_a_defined_2a03_execution_path() {
+        for opcode in 0..=u8::MAX {
+            let mut bus = CpuBus::new();
+            let mut cpu = Cpu::new();
+            cpu.set_pc(0x0600);
+            bus.write(0x0600, opcode);
+            bus.write(0x0601, 0);
+            bus.write(0x0602, 0);
+
+            let result = cpu.step(&mut bus);
+            assert!(
+                result.is_ok(),
+                "opcode {opcode:#04X} must have a defined 2A03 execution path: {result:?}"
+            );
+        }
+    }
+}
