@@ -31,6 +31,27 @@ fn pulse_sweep_target(period: u16, sweep: u8, channel: usize) -> u16 {
     }
 }
 
+/// Clocks one NES envelope divider/decay unit from a quarter-frame event.
+///
+/// The pulse and noise channels share this exact state machine. Constant-volume
+/// mode only changes the mixer input; it must not stop the envelope itself.
+#[inline]
+fn clock_envelope(start: &mut bool, divider: &mut u8, decay: &mut u8, control: u8) {
+    if *start {
+        *start = false;
+        *decay = 15;
+        *divider = control & 0x0F;
+    } else if *divider == 0 {
+        *divider = control & 0x0F;
+        if *decay > 0 {
+            *decay -= 1;
+        } else if control & 0x20 != 0 {
+            *decay = 15;
+        }
+    } else {
+        *divider -= 1;
+    }
+}
 
 /// A slot in the currently approximated DMC sample-fetch sequence.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -451,36 +472,19 @@ impl Apu {
     fn clock_quarter_units_once(&mut self) {
         for channel in 0..2 {
             let control = self.registers[channel * 4];
-            if self.pulse_envelope_start[channel] {
-                self.pulse_envelope_start[channel] = false;
-                self.pulse_envelope_decay[channel] = 15;
-                self.pulse_envelope_divider[channel] = control & 0x0F;
-            } else if self.pulse_envelope_divider[channel] == 0 {
-                self.pulse_envelope_divider[channel] = control & 0x0F;
-                if self.pulse_envelope_decay[channel] > 0 {
-                    self.pulse_envelope_decay[channel] -= 1;
-                } else if control & 0x20 != 0 {
-                    self.pulse_envelope_decay[channel] = 15;
-                }
-            } else {
-                self.pulse_envelope_divider[channel] -= 1;
-            }
+            clock_envelope(
+                &mut self.pulse_envelope_start[channel],
+                &mut self.pulse_envelope_divider[channel],
+                &mut self.pulse_envelope_decay[channel],
+                control,
+            );
         }
-        let control = self.registers[0x0C];
-        if self.noise_envelope_start {
-            self.noise_envelope_start = false;
-            self.noise_envelope_decay = 15;
-            self.noise_envelope_divider = control & 0x0F;
-        } else if self.noise_envelope_divider == 0 {
-            self.noise_envelope_divider = control & 0x0F;
-            if self.noise_envelope_decay > 0 {
-                self.noise_envelope_decay -= 1;
-            } else if control & 0x20 != 0 {
-                self.noise_envelope_decay = 15;
-            }
-        } else {
-            self.noise_envelope_divider -= 1;
-        }
+        clock_envelope(
+            &mut self.noise_envelope_start,
+            &mut self.noise_envelope_divider,
+            &mut self.noise_envelope_decay,
+            self.registers[0x0C],
+        );
         let triangle_control = self.registers[0x08];
         if self.triangle_reload_flag {
             self.triangle_linear_counter = triangle_control & 0x7F;
@@ -1308,6 +1312,50 @@ mod tests {
         apu.write(0x4000, 0x1F); // Constant volume 15.
         let constant = apu.sample();
         assert!(constant >= decaying);
+    }
+
+    #[test]
+    fn pulse_and_noise_envelopes_share_exact_start_divider_and_loop_timing() {
+        let mut apu = Apu::new();
+        apu.write(0x4015, 0x09); // Enable pulse 1 and noise.
+        apu.write(0x4000, 0x02); // Envelope period 2, no loop.
+        apu.write(0x4003, 0xF8); // Restart pulse envelope.
+        apu.write(0x400C, 0x02); // Same envelope period for noise.
+        apu.write(0x400F, 0xF8); // Restart noise envelope.
+
+        apu.clock_quarter_units_once();
+        assert_eq!(apu.pulse_envelope_decay[0], 15);
+        assert_eq!(apu.pulse_envelope_divider[0], 2);
+        assert_eq!(apu.noise_envelope_decay, 15);
+        assert_eq!(apu.noise_envelope_divider, 2);
+
+        apu.clock_quarter_units_once();
+        assert_eq!(apu.pulse_envelope_decay[0], 15);
+        assert_eq!(apu.pulse_envelope_divider[0], 1);
+        apu.clock_quarter_units_once();
+        assert_eq!(apu.pulse_envelope_decay[0], 15);
+        assert_eq!(apu.pulse_envelope_divider[0], 0);
+        apu.clock_quarter_units_once();
+        assert_eq!(apu.pulse_envelope_decay[0], 14);
+        assert_eq!(apu.pulse_envelope_divider[0], 2);
+        assert_eq!(apu.noise_envelope_decay, 14);
+
+        // Constant-volume selection does not freeze the hidden envelope state.
+        apu.write(0x4000, 0x12);
+        apu.clock_quarter_units_once();
+        assert_eq!(apu.pulse_envelope_decay[0], 14);
+        apu.clock_quarter_units_once();
+        apu.clock_quarter_units_once();
+        apu.clock_quarter_units_once();
+        assert_eq!(apu.pulse_envelope_decay[0], 13);
+
+        // Looping reloads the decay level only after it has reached zero.
+        apu.pulse_envelope_decay[0] = 0;
+        apu.pulse_envelope_divider[0] = 0;
+        apu.write(0x4000, 0x32); // Loop enabled, period 2.
+        apu.clock_quarter_units_once();
+        assert_eq!(apu.pulse_envelope_decay[0], 15);
+        assert_eq!(apu.pulse_envelope_divider[0], 2);
     }
 
     #[test]
