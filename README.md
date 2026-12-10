@@ -12,14 +12,14 @@ Cœur d'émulation Nintendo Entertainment System (NES) écrit en Rust pour le pr
 
 Le dépôt contient un cœur Rust fonctionnel en cours de développement : CPU Ricoh 2A03, bus mémoire, cartouches et plusieurs mappers iNES, PPU, APU, contrôleurs, machine et API de session. Un exécutable de test Windows est également présent dans `NES/src/bin/peaceemu-nes-desktop.rs`.
 
-**Avancement estimé du cœur : 73 %.** Il s'agit d'une estimation d'ingénierie, pas d'un pourcentage de jeux compatibles ni d'une couverture de tests. Les limites principales restent la précision cycle par cycle, le pipeline PPU par dot, l'arbitrage DMC, la validation avec des ROM de diagnostic et la preuve de l'intégration complète avec le dépôt PeaceEmu.
+**Avancement estimé du cœur : 82 % (estimation d'ingénierie, actualisée le 10 décembre 2026).** Ce chiffre n'est ni un taux de compatibilité des jeux ni une couverture de tests. Les limites principales restent la précision cycle par cycle du CPU, le pipeline 2C02 par dot, le timing/arbitrage DMC, les variantes de cartes et la validation complète dans l'application PeaceEmu.
 
 ### Capacités actuelles (résumé)
 
-- CPU 2A03 avec un ensemble étendu d'instructions officielles et non officielles courantes ; les opcodes inconnus sont rejetés explicitement.
+- CPU 2A03 : les 256 octets d'opcode ont un chemin d'exécution défini (instructions officielles, non officielles prises en charge et JAM) ; la couverture des opcodes ne signifie pas une précision cycle-exacte.
 - Bus avec RAM miroir, registres matériels, deux manettes série, DMA OAM et accès DMC initial.
-- Parseur iNES legacy et implémentations locales de NROM (0), MMC1 (1), UxROM (2), CNROM (3), MMC3 (4), AxROM (7), MMC2 (9), MMC4 (10), Color Dreams (11), CPROM (13), Mapper 15, BNROM (34), GxROM (66), Camerica (71) et UNROM-512 (30). Les variantes de chaque carte ne sont pas toutes prises en charge.
-- PPU avec registres, mémoire vidéo, timing de balayage et rendu 256×240 par ligne/snapshot ; ce n'est pas une pipeline pixel-par-pixel complète.
+- Parseur iNES legacy et plusieurs mappers implémentés localement ; la liste précise, les variantes et les limites NES 2.0 sont détaillées dans [NES/README.md](NES/README.md).
+- PPU avec registres, mémoire vidéo, timing de balayage et rendu progressif 256×240 ; plusieurs opérations sont synchronisées par dot, mais le pipeline 2C02 complet n'est pas encore reproduit.
 - L'évaluation des sprites est désactivée sur la pré-scanline 2C02 ; la première ligne visible commence sans sprites, puis l'évaluation dot-par-dot reprend sur les lignes visibles.
 - L'évaluation OAM démarre maintenant à l'adresse exacte indiquée par OAMADDR au dot 65, y compris les démarrages au milieu d'un sprite et la copie qui traverse une frontière d'entrée OAM.
 - Le compteur de sprites OAM est bien limité à six bits : il reboucle de l'entrée 63 à l'entrée 0 et ne termine l'évaluation qu'après avoir parcouru les 64 entrées depuis son point de départ.
@@ -40,6 +40,18 @@ cargo build --manifest-path NES/Cargo.toml --bin peaceemu-nes-desktop --release 
 ```
 
 Le dépôt contient des workflows de vérification dans `.github/workflows/`. Le statut doit être vérifié directement dans [GitHub Actions](https://github.com/Likounsee/PeaceEmu-NES/actions). La validation complète du 7 novembre 2026 (NES module CI, exécution `42419984382`) a réussi sur Windows et Linux : tests Rust, diagnostics Blargg CPU/PPU étendus, suites expérimentales APU/PPU/MMC3, tests DMA/dummy-write, Clippy et compilation Release. Une CI verte confirme ces vérifications automatisées, pas la compatibilité de tous les jeux.
+
+
+
+### Changements vérifiés le 10 décembre 2026
+
+- Validation des 256 valeurs d'opcode : un test dédié vérifie que chaque octet possède un chemin d'exécution défini sur un CPU frais. Cela ne certifie pas l'exactitude de chaque opcode non officiel ni le timing matériel exact.
+- Validation de l'entrée machine : une phase de démarrage PPU invalide renvoie une erreur typée au lieu de provoquer un panic.
+- APU : correction de trois boucles signalées par Clippy, sans changement de comportement attendu.
+- PPU : correction d'une boucle de test signalée par Clippy.
+- CI « NES core checks » : réussite sur Rust stable, Rust 1.78 et compatibilité Windows pour le commit APU du 10 décembre. La CI diagnostique du module (ROM CPU/PPU/APU/MMC3 et build desktop) est suivie séparément ; consulter GitHub Actions pour son état le plus récent.
+
+Voir [les commits récents](https://github.com/Likounsee/PeaceEmu-NES/commits/NES) et [GitHub Actions](https://github.com/Likounsee/PeaceEmu-NES/actions) pour les résultats attachés aux commits.
 
 ## Version et publication
 
