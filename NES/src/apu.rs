@@ -238,9 +238,9 @@ impl Apu {
             } else if self.dmc_bytes_remaining == 0 {
                 self.restart_dmc_sample();
             }
-            for channel in 0..4 {
+            for (channel, counter) in self.length_counters.iter_mut().enumerate() {
                 if self.enabled_channels & (1 << channel) == 0 {
-                    self.length_counters[channel] = 0;
+                    *counter = 0;
                 }
             }
             self.registers[(address - 0x4000) as usize] = value;
@@ -526,8 +526,8 @@ impl Apu {
     pub fn read(&mut self, address: u16) -> u8 {
         if address == 0x4015 {
             let mut status = 0;
-            for channel in 0..4 {
-                if self.length_counters[channel] > 0 { status |= 1 << channel; }
+            for (channel, counter) in self.length_counters.iter().enumerate() {
+                if *counter > 0 { status |= 1 << channel; }
             }
             if self.dmc_bytes_remaining > 0 { status |= 0x10; }
             if self.frame_irq { status |= 0x40; }
@@ -1361,8 +1361,8 @@ mod tests {
         assert_eq!(whole.dmc_bits_remaining, chunked.dmc_bits_remaining);
         assert_eq!(whole.quarter_frame_cycles, chunked.quarter_frame_cycles);
         assert_eq!(whole.half_frame_cycles, chunked.half_frame_cycles);
-        for channel in 0..4 {
-            assert_eq!(whole.length_counter(channel), chunked.length_counter(channel));
+        for (whole_counter, chunked_counter) in whole.length_counters.iter().zip(chunked.length_counters.iter()) {
+            assert_eq!(whole_counter, chunked_counter);
         }
         assert_eq!(whole.frame_irq_pending(), chunked.frame_irq_pending());
     }
