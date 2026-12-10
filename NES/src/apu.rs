@@ -500,7 +500,8 @@ impl Apu {
             };
             if !halt && *length_counter > 0 {
                 *length_counter -= 1;
-            }        }
+            }
+        }
         for channel in 0..2 {
             let register = channel * 4;
             let sweep = self.registers[register + 1];
@@ -999,7 +1000,8 @@ mod tests {
         assert!(!apu.dmc_dma_halt_target_is_get());
     }
 
-    #[test]    fn dmc_initial_load_waits_two_cycles_and_targets_get_while_refills_target_put() {
+    #[test]
+    fn dmc_initial_load_waits_two_cycles_and_targets_get_while_refills_target_put() {
         let mut apu = Apu::new();
         apu.write(0x4012, 0x00);
         apu.write(0x4013, 0x01);
@@ -1498,7 +1500,8 @@ mod pcm_output_tests {
         assert!(apu.set_sample_rate(48_000));
         apu.tick_cpu_cycles(1_789_773);
         let samples = apu.drain_audio_samples();
-        assert_eq!(samples.len(), AUDIO_QUEUE_LIMIT);    }
+        assert_eq!(samples.len(), AUDIO_QUEUE_LIMIT);
+    }
     #[test]
     fn dmc_loop_restarts_sample_without_raising_terminal_irq() {
         let mut apu = Apu::new();
@@ -2016,7 +2019,8 @@ mod zero_cycle_tick_regressions {
         assert_eq!(apu.noise_shift, 0);
         assert_eq!(apu.frame_cycles, 0);
         assert_eq!(apu.frame_reset_delay, reset_delay);
-        assert_eq!(apu.sample_phase, sample_phase);        assert!(apu.audio_samples.is_empty());
+        assert_eq!(apu.sample_phase, sample_phase);
+        assert!(apu.audio_samples.is_empty());
         assert!(!apu.cpu_cycle_odd);
     }
 }
