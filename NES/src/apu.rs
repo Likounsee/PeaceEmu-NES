@@ -1662,7 +1662,7 @@ mod pulse_output_regression_tests {
         // combinational target still feeds the pulse mute comparator. Pulse 1
         // computes period - period - 1, which the hardware clamps to zero.
         assert_eq!(pulse_sweep_target(0x0400, 0x08, 0), 0);
-        assert_eq!(pulse_sweep_target(0x0400, 0x08, 1), 0x0400);
+        assert_eq!(pulse_sweep_target(0x0400, 0x08, 1), 0);
 
         let mut apu = Apu::new();
         apu.write(0x4015, 0x01);
