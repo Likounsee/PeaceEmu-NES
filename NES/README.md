@@ -22,6 +22,7 @@ Les valeurs par domaine sont des estimations indicatives ; elles ne doivent pas 
 ## Mise à jour du 10 décembre 2026
 
 - **CPU/opcodes** : ajout d'une matrice de régression couvrant les 256 octets d'opcode. Chaque octet atteint un chemin d'exécution défini (instruction, opcode non officiel pris en charge ou JAM) sans erreur `UnsupportedOpcode`. Ce test valide la couverture de dispatch, pas la précision cycle par cycle de toutes les instructions.
+- **CPU/RMW** : 42 cas vérifient les six familles composites non officielles sur sept modes d'adressage : ordre des lectures factices, écriture de l'octet original, écriture du résultat et cycles nominaux. Les tests passent sur stable et Rust 1.78.
 - **Machine/configuration** : une phase de démarrage PPU hors plage est désormais signalée par `MachineError::InvalidPpuStartupPhase` plutôt que par un panic ; une régression protège ce contrat.
 - **APU/Clippy** : les boucles de remise à zéro des compteurs, de construction du registre d'état et de comparaison des compteurs dans un test utilisent maintenant des itérateurs. Aucun changement de comportement fonctionnel visé.
 - **PPU/Clippy** : le test d'invalidation de fenêtre de fetch des sprites utilise un parcours mutable direct.
