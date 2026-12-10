@@ -26,7 +26,7 @@ Le dépôt contient un cœur Rust fonctionnel en cours de développement : CPU R
 - APU avec génération audio approximative, séquenceur de frame et premier DMC.
 - Machine/session exposant frames, PCM, entrées et accès à la RAM batterie.
 
-**NES 2.0 est pris en charge partiellement, pas de manière générale.** Des chemins explicites existent pour NROM, MMC1, UxROM, CNROM, MMC3, Mapper 8, GxROM et Camerica, avec des limites de tailles ROM/RAM et de sous-mappers propres à chaque carte. Les autres mappers et variantes non explicitement gérés sont rejetés ; ne pas annoncer une compatibilité NES 2.0 complète.
+**NES 2.0 est pris en charge partiellement, pas de manière générale.** Des chemins explicites existent pour NROM, MMC1, UxROM, CNROM, MMC3, Mapper 8, MMC2, MMC4, GxROM et Camerica, avec des limites de tailles ROM/RAM et de sous-mappers propres à chaque carte. Les autres mappers et variantes non explicitement gérés sont rejetés ; ne pas annoncer une compatibilité NES 2.0 complète.
 
 ## Vérifications locales
 
@@ -47,10 +47,11 @@ Le dépôt contient des workflows de vérification dans `.github/workflows/`. Le
 
 - Validation des 256 valeurs d'opcode : un test dédié vérifie que chaque octet possède un chemin d'exécution défini sur un CPU frais. Cela ne certifie pas l'exactitude de chaque opcode non officiel ni le timing matériel exact.
 - CPU/RMW : matrice de 42 cas couvrant les six familles composites non officielles et les sept modes d'adressage ; elle vérifie les lectures factices, les écritures de l'ancienne puis de la nouvelle valeur et les cycles nominaux. Tests confirmés sur stable et Rust 1.78.
+- MMC2/MMC4 : ajout d'un test couvrant tous les octets des quatre plages de déclenchement des latches CHR, pour les mappers 9 et 10 ; la validation CI de cette nouvelle régression est en attente.
 - Validation de l'entrée machine : une phase de démarrage PPU invalide renvoie une erreur typée au lieu de provoquer un panic.
 - APU : correction de trois boucles signalées par Clippy, sans changement de comportement attendu.
 - PPU : correction d'une boucle de test signalée par Clippy.
-- CI « NES core checks » : réussite sur Rust stable, Rust 1.78 et compatibilité Windows pour le commit APU du 10 décembre. La CI diagnostique du module (ROM CPU/PPU/APU/MMC3 et build desktop) est suivie séparément ; consulter GitHub Actions pour son état le plus récent.
+- CI « NES core checks » : réussite sur Rust stable, Rust 1.78 et compatibilité Windows pour le commit précédent au lot MMC2/MMC4. La nouvelle régression déclenche une nouvelle validation. La CI diagnostique du module (ROM CPU/PPU/APU/MMC3 et build desktop) est suivie séparément ; consulter GitHub Actions pour son état attaché au dernier commit.
 
 Voir [les commits récents](https://github.com/Likounsee/PeaceEmu-NES/commits/NES) et [GitHub Actions](https://github.com/Likounsee/PeaceEmu-NES/actions) pour les résultats attachés aux commits.
 
