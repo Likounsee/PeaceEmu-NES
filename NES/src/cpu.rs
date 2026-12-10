@@ -2847,7 +2847,7 @@ mod jam_halt_bus_regressions {
     #[test]
     fn reset_releases_kil_and_resumes_from_the_reset_vector() {
         let mut image = vec![0; 16 + 16_384];
-        image[0..4].copy_from_slice(b"NES\\x1A");
+        image[0..4].copy_from_slice(b"NES\x1A");
         image[4] = 1;
         image[16 + 0x3FFC] = 0x34;
         image[16 + 0x3FFD] = 0x12;
