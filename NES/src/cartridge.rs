@@ -6217,6 +6217,42 @@ mod nes2_mmc2_mmc4_regressions {
     }
 
     #[test]
+    fn mmc2_mmc4_all_latch_trigger_bytes_switch_the_expected_chr_bank() {
+        for (mapper, prg_banks) in [(9, 8), (10, 2)] {
+            let mut cart = Cartridge::parse(&nes2_mmc_image(mapper, prg_banks, 1)).unwrap();
+            assert!(cart.cpu_write(0xB000, 1));
+            assert!(cart.cpu_write(0xC000, 0));
+            assert!(cart.cpu_write(0xD000, 1));
+            assert!(cart.cpu_write(0xE000, 0));
+
+            for trigger in 0x0FD8..=0x0FDF {
+                let _ = cart.ppu_read(0x0FE8); // Start in FE mode.
+                let _ = cart.ppu_read(trigger); // Any byte in FD0 range selects FD.
+                assert_eq!(cart.ppu_read(0x0000), Some(4),
+                    "mapper {mapper}: trigger {trigger:#06X} must select CHR FD0");
+            }
+            for trigger in 0x0FE8..=0x0FEF {
+                let _ = cart.ppu_read(0x0FD8); // Start in FD mode.
+                let _ = cart.ppu_read(trigger); // Any byte in FE0 range selects FE.
+                assert_eq!(cart.ppu_read(0x0000), Some(0),
+                    "mapper {mapper}: trigger {trigger:#06X} must select CHR FE0");
+            }
+            for trigger in 0x1FD8..=0x1FDF {
+                let _ = cart.ppu_read(0x1FE8);
+                let _ = cart.ppu_read(trigger);
+                assert_eq!(cart.ppu_read(0x1000), Some(4),
+                    "mapper {mapper}: trigger {trigger:#06X} must select CHR FD1");
+            }
+            for trigger in 0x1FE8..=0x1FEF {
+                let _ = cart.ppu_read(0x1FD8);
+                let _ = cart.ppu_read(trigger);
+                assert_eq!(cart.ppu_read(0x1000), Some(0),
+                    "mapper {mapper}: trigger {trigger:#06X} must select CHR FE1");
+            }
+        }
+    }
+
+    #[test]
     fn nes2_mmc2_respects_absent_prg_ram_and_trainer_backing() {
         let mut image = nes2_mmc_image(9, 8, 1);
         image[10] = 0;
