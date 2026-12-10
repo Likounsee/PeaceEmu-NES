@@ -2799,6 +2799,78 @@ mod branch_and_reset_bus_matrix_regressions {
     }
 }
 
+
+#[cfg(test)]
+mod jam_halt_bus_regressions {
+    use super::*;
+    use crate::bus::CpuBusAccessKind;
+
+    const JAM_OPCODES: [u8; 12] = [
+        0x02, 0x12, 0x22, 0x32, 0x42, 0x52,
+        0x62, 0x72, 0x92, 0xB2, 0xD2, 0xF2,
+    ];
+
+    #[test]
+    fn every_kil_opcode_enters_halt_and_repeats_reads_at_the_locked_pc() {
+        for opcode in JAM_OPCODES {
+            let mut bus = CpuBus::new();
+            bus.write(0x0600, opcode);
+            bus.write(0x0601, 0xA5);
+            let mut cpu = Cpu::new();
+            cpu.set_pc(0x0600);
+            bus.clear_bus_trace();
+
+            let first = cpu.step(&mut bus).unwrap();
+            assert_eq!(first.cycles, 2, "initial KIL cycles for {opcode:#04X}");
+            assert_eq!(first.opcode, opcode);
+            assert_eq!(cpu.state().pc, 0x0601);
+            assert!(cpu.jammed);
+
+            let second = cpu.step(&mut bus).unwrap();
+            let third = cpu.step(&mut bus).unwrap();
+            assert_eq!(second.cycles, 1, "first halted cycle for {opcode:#04X}");
+            assert_eq!(third.cycles, 1, "second halted cycle for {opcode:#04X}");
+            assert_eq!(second.opcode, opcode);
+            assert_eq!(third.opcode, opcode);
+            assert_eq!(cpu.state().pc, 0x0601, "halted PC must remain locked");
+            assert_eq!(cpu.total_cycles(), 4);
+
+            let trace: Vec<_> = bus.bus_trace().iter()
+                .filter(|entry| entry.kind == CpuBusAccessKind::Read)
+                .map(|entry| entry.address)
+                .collect();
+            assert_eq!(trace, [0x0600, 0x0601, 0x0601, 0x0601],
+                "KIL must dummy-read the next byte once, then keep reading the locked address");
+        }
+    }
+
+    #[test]
+    fn reset_releases_kil_and_resumes_from_the_reset_vector() {
+        let mut image = vec![0; 16 + 16_384];
+        image[0..4].copy_from_slice(b"NES\\x1A");
+        image[4] = 1;
+        image[16 + 0x3FFC] = 0x34;
+        image[16 + 0x3FFD] = 0x12;
+        let cartridge = crate::cartridge::Cartridge::parse(&image).unwrap();
+        let mut bus = CpuBus::new();
+        bus.insert_cartridge(cartridge);
+        bus.write(0x0600, 0x02);
+
+        let mut cpu = Cpu::new();
+        cpu.set_pc(0x0600);
+        cpu.step(&mut bus).unwrap();
+        assert!(cpu.jammed);
+
+        cpu.reset(&mut bus);
+        assert!(!cpu.jammed);
+        assert_eq!(cpu.state().pc, 0x1234);
+
+        let result = cpu.step(&mut bus).unwrap();
+        assert_eq!(result.pc, 0x1234);
+        assert_eq!(result.opcode, 0x00, "empty NROM begins with BRK");
+    }
+}
+
 #[cfg(test)]
 mod opcode_matrix_regressions {
     use super::*;
