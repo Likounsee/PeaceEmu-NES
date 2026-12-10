@@ -1386,6 +1386,28 @@ mod tests {
     }
 
     #[test]
+    fn sweep_divider_reloads_to_period_plus_one_half_frames() {
+        let mut apu = Apu::new();
+        apu.write(0x4015, 0x01);
+        apu.write(0x4000, 0x9F);
+        apu.write(0x4001, 0x91); // Enable, divider period 1, shift by one.
+        apu.write(0x4002, 0x20);
+        apu.write(0x4003, 0xF8);
+
+        apu.tick_cpu_cycles(14_913);
+        assert_eq!(apu.read(0x4002), 0x30,
+            "the initial zero divider clocks the first sweep immediately");
+
+        apu.tick_cpu_cycles(29_830);
+        assert_eq!(apu.read(0x4002), 0x30,
+            "period 1 must wait one full half-frame after reloading");
+
+        apu.tick_cpu_cycles(29_830);
+        assert_eq!(apu.read(0x4002), 0x48,
+            "the next divider expiration applies the second sweep update");
+    }
+
+    #[test]
     fn oscillator_state_is_independent_of_cpu_cycle_batching() {
         let mut whole = Apu::new();
         whole.write(0x4015, 0x0F);
