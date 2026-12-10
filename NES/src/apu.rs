@@ -22,7 +22,10 @@ const LENGTH_TABLE: [u8; 32] = [
 fn pulse_sweep_target(period: u16, sweep: u8, channel: usize) -> u16 {
     let change = period >> (sweep & 7);
     if sweep & 0x08 != 0 {
-        period.wrapping_sub(change).wrapping_sub(u16::from(channel == 0))
+        // The hardware adder clamps a negative result to zero. Wrapping
+        // subtraction would turn -1 into 0xFFFF and incorrectly mute a
+        // pulse when negate mode is selected with a zero shift count.
+        period.saturating_sub(change).saturating_sub(u16::from(channel == 0))
     } else {
         period.saturating_add(change)
     }
@@ -497,8 +500,7 @@ impl Apu {
             };
             if !halt && *length_counter > 0 {
                 *length_counter -= 1;
-            }
-        }
+            }        }
         for channel in 0..2 {
             let register = channel * 4;
             let sweep = self.registers[register + 1];
@@ -997,8 +999,7 @@ mod tests {
         assert!(!apu.dmc_dma_halt_target_is_get());
     }
 
-    #[test]
-    fn dmc_initial_load_waits_two_cycles_and_targets_get_while_refills_target_put() {
+    #[test]    fn dmc_initial_load_waits_two_cycles_and_targets_get_while_refills_target_put() {
         let mut apu = Apu::new();
         apu.write(0x4012, 0x00);
         apu.write(0x4013, 0x01);
@@ -1497,8 +1498,7 @@ mod pcm_output_tests {
         assert!(apu.set_sample_rate(48_000));
         apu.tick_cpu_cycles(1_789_773);
         let samples = apu.drain_audio_samples();
-        assert_eq!(samples.len(), AUDIO_QUEUE_LIMIT);
-    }
+        assert_eq!(samples.len(), AUDIO_QUEUE_LIMIT);    }
     #[test]
     fn dmc_loop_restarts_sample_without_raising_terminal_irq() {
         let mut apu = Apu::new();
@@ -1651,6 +1651,25 @@ mod pulse_output_regression_tests {
         apu.pulse_sequence[0] = 1; // Duty 1 is low at phase 0 and high at phase 1.
         assert!(apu.sample() > 0.0,
             "a period whose shift-zero target remains in range should still produce pulse output");
+    }
+
+    #[test]
+    fn negate_sweep_target_clamps_underflow_to_zero_for_mute_comparator() {
+        // With shift=0, negate mode is disabled for period updates, but the
+        // combinational target still feeds the pulse mute comparator. Pulse 1
+        // computes period - period - 1, which the hardware clamps to zero.
+        assert_eq!(pulse_sweep_target(0x0400, 0x08, 0), 0);
+        assert_eq!(pulse_sweep_target(0x0400, 0x08, 1), 0x0400);
+
+        let mut apu = Apu::new();
+        apu.write(0x4015, 0x01);
+        apu.write(0x4000, 0x5F); // Duty 1, constant volume 15.
+        apu.write(0x4001, 0x08); // Negate set, shift count zero.
+        apu.write(0x4002, 0x00);
+        apu.write(0x4003, 0xFC); // Period 0x400.
+        apu.pulse_sequence[0] = 1;
+        assert!(apu.sample() > 0.0,
+            "pulse 1 must not be muted by a wrapped negative target");
     }
 
     #[test]
@@ -1997,8 +2016,7 @@ mod zero_cycle_tick_regressions {
         assert_eq!(apu.noise_shift, 0);
         assert_eq!(apu.frame_cycles, 0);
         assert_eq!(apu.frame_reset_delay, reset_delay);
-        assert_eq!(apu.sample_phase, sample_phase);
-        assert!(apu.audio_samples.is_empty());
+        assert_eq!(apu.sample_phase, sample_phase);        assert!(apu.audio_samples.is_empty());
         assert!(!apu.cpu_cycle_odd);
     }
 }
