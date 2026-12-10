@@ -141,7 +141,7 @@ Consultez [Architecture](docs/ARCHITECTURE.md), [Références et réutilisation]
 
 Les estimations du tableau initial restent des estimations d'ingénierie. Elles ne sont ni calculées à partir du nombre de lignes, ni dérivées du nombre de tests, ni assimilables à un taux de compatibilité des jeux. Le chiffre global de 82 % est conservé comme repère historique de maturité ; il n'a pas été recalculé par une métrique automatisée.
 
-Les contrôles CI connus sur le commit précédent ont validé le formatage, les tests, Clippy, la compilation du package racine et la compatibilité Windows, sur Rust stable et Rust 1.78. Le nouveau test exhaustif MMC2/MMC4 ajouté dans cette révision doit encore passer la CI avant d'être considéré comme validé.
+Les contrôles CI connus sur le commit précédent ont validé le formatage, les tests, Clippy, la compilation du package racine et la compatibilité Windows, sur Rust stable et Rust 1.78. Le test exhaustif MMC2/MMC4 ajouté dans le commit `d5e63e084709c2d34f9b3fc15ae422cad02a2759` a passé les suites `cargo test` sur Rust stable et Rust 1.78. Les vérifications Windows du package racine et les diagnostics ROM multi-plateformes restent suivis séparément.
 
 La suite de diagnostic du module exécute en plus des ROM Blargg CPU/PPU/APU/MMC3, des tests DMA/dummy-write et un build du binaire desktop. Son résultat doit être lu sur le workflow attaché au commit concerné ; une exécution en cours n'est pas une réussite.
 
