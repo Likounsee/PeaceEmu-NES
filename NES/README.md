@@ -26,6 +26,7 @@ Les valeurs par domaine sont des estimations indicatives ; elles ne doivent pas 
 - **Machine/configuration** : une phase de démarrage PPU hors plage est désormais signalée par `MachineError::InvalidPpuStartupPhase` plutôt que par un panic ; une régression protège ce contrat.
 - **APU/Clippy** : les boucles de remise à zéro des compteurs, de construction du registre d'état et de comparaison des compteurs dans un test utilisent maintenant des itérateurs. Aucun changement de comportement fonctionnel visé.
 - **PPU/Clippy** : le test d'invalidation de fenêtre de fetch des sprites utilise un parcours mutable direct.
+- **MMC2/MMC4** : une nouvelle régression couvre chacun des 32 octets de déclenchement des quatre plages de latch CHR (`$0FD8-$0FDF`, `$0FE8-$0FEF`, `$1FD8-$1FDF`, `$1FE8-$1FEF`) sur les mappers 9 et 10. Elle vérifie que le changement de latch sélectionne bien la banque FD/FE attendue.
 - **CI** : le workflow « NES core checks » du commit `2be7f185cdea9558a25d786f53e4613000ddfd9e` a réussi sur Rust stable, Rust 1.78 et Windows. Le workflow « NES module CI » de ce même commit comprend les diagnostics Blargg CPU/PPU/APU/MMC3, les tests DMA et le build desktop ; son résultat doit être consulté séparément et n'est pas assimilé à une réussite tant qu'il n'est pas terminé.
 
 Les quatre changements sont consultables dans [l'historique de la branche NES](https://github.com/Likounsee/PeaceEmu-NES/commits/NES). Le pourcentage global reste une estimation de maturité, pas une mesure de compatibilité.
@@ -82,7 +83,7 @@ Les quatre changements sont consultables dans [l'historique de la branche NES](h
 2. Le pipeline PPU par dot, les fetchs et les événements MMC3 basés sur les transitions A12 filtrées restent à finaliser.
 3. L'arbitrage DMA DMC, les filtres audio, le resampling à la fréquence hôte et certains détails de séquenceur APU sont approximatifs.
 4. Les mappers implémentés ne couvrent pas toutes les révisions de cartes ni tous les sous-mappers. Les bus conflicts ne sont modélisés que pour les sous-mappers NES 2.0 explicitement pris en charge de UxROM/CNROM ; les variantes iNES historiques restent indéterminées.
-5. NES 2.0 est pris en charge partiellement pour NROM, MMC1 (1), UxROM (2), CNROM (3), MMC3 (4), Mapper 8, GxROM (66) et Camerica (71), avec validation des tailles et des sous-mappers explicitement câblés. MMC1 accepte le sous-mapper 0, jusqu'à 512 Kio de PRG-ROM, 128 Kio de CHR-ROM et 8 Kio de chaque RAM déclarée ; MMC3 accepte le sous-mapper 0, jusqu'à 512 Kio de PRG-ROM, 256 Kio de CHR-ROM/CHR-RAM et 8 Kio de PRG-RAM. Les déclarations de RAM dépassant le câblage de ces cartes sont rejetées, pas tronquées silencieusement. Pour Camerica, seuls le sous-mapper 0, les tailles PRG compatibles et jusqu'à 8 Kio de PRG-RAM sont acceptés. Les autres mappers et sous-mappers restent refusés ou non validés.
+5. NES 2.0 est pris en charge partiellement pour NROM (0), MMC1 (1), UxROM (2), CNROM (3), MMC3 (4), Mapper 8, MMC2 (9), MMC4 (10), GxROM (66) et Camerica (71), avec validation des tailles et des sous-mappers explicitement câblés. MMC1 accepte le sous-mapper 0, jusqu'à 512 Kio de PRG-ROM, 128 Kio de CHR-ROM et 8 Kio de chaque RAM déclarée ; MMC3 accepte le sous-mapper 0, jusqu'à 512 Kio de PRG-ROM, 256 Kio de CHR-ROM/CHR-RAM et 8 Kio de PRG-RAM. Les déclarations de RAM dépassant le câblage de ces cartes sont rejetées, pas tronquées silencieusement. Pour Camerica, seuls le sous-mapper 0, les tailles PRG compatibles et jusqu'à 8 Kio de PRG-RAM sont acceptés. Les autres mappers et sous-mappers restent refusés ou non validés.
 6. La suite synthétique couvre maintenant des cas supplémentaires de sprite-zero hit, masquage du bord gauche, priorité OAM et coordonnées Y wrap-around, ainsi que les tailles RAM/trainer du mapper 71. Elle doit être complétée par des ROM de diagnostic/homebrew redistribuables légalement.
 7. Le contrat `EmulationCore`, l'adaptateur et le lancement depuis la bibliothèque PeaceEmu doivent être compilés et testés ensemble dans le dépôt hôte.
 8. Les deux manifestes `Cargo.toml` déclarent désormais Rust 1.78 comme MSRV ; il reste à vérifier cette promesse avec une toolchain 1.78 en CI.
@@ -136,28 +137,17 @@ Consultez [Architecture](docs/ARCHITECTURE.md), [Références et réutilisation]
 - Ne pas reprendre de code tiers sans provenance, licence et notices vérifiées.
 
 
-## Validation et compatibilité observée — mise à jour du 1 novembre 2026
+## Mesure d'avancement et statut des validations — 10 décembre 2026
 
-Les estimations ci-dessous remplacent la photographie plus ancienne indiquée au début de ce README. Elles mesurent l'avancement de l'ingénierie, pas le taux de compatibilité des ROM.
+Les estimations du tableau initial restent des estimations d'ingénierie. Elles ne sont ni calculées à partir du nombre de lignes, ni dérivées du nombre de tests, ni assimilables à un taux de compatibilité des jeux. Le chiffre global de 82 % est conservé comme repère historique de maturité ; il n'a pas été recalculé par une métrique automatisée.
 
-| Domaine | Estimation |
-|---|---:|
-| CPU Ricoh 2A03 | 78 % |
-| PPU | 80 % |
-| APU | 70 % |
-| Bus, manettes et DMA | 93 % |
-| Cartouches et mappers | 91 % |
-| Machine et session | 88 % |
-| Tests et robustesse | 99 % |
-| Intégration PeaceEmu | 47 % |
-| **Cœur global** | **82 %** |
+Les contrôles CI connus sur le commit précédent ont validé le formatage, les tests, Clippy, la compilation du package racine et la compatibilité Windows, sur Rust stable et Rust 1.78. Le nouveau test exhaustif MMC2/MMC4 ajouté dans cette révision doit encore passer la CI avant d'être considéré comme validé.
 
-### Essai manuel rapporté
+La suite de diagnostic du module exécute en plus des ROM Blargg CPU/PPU/APU/MMC3, des tests DMA/dummy-write et un build du binaire desktop. Son résultat doit être lu sur le workflow attaché au commit concerné ; une exécution en cours n'est pas une réussite.
 
-- **Super Mario Bros. (SMB)** : le 1 novembre 2026, l'utilisateur a signalé qu'un nouvel essai ne reproduisait plus le problème rencontré auparavant. C'est un résultat manuel encourageant, pas un test automatisé CI ni une certification de compatibilité générale.
+### Résultats manuels et limites
 
-### Régressions DMC ajoutées
+- Un essai manuel de *Super Mario Bros.* avait été rapporté comme encourageant le 1 novembre 2026. Il ne constitue ni une preuve automatisée, ni une certification de compatibilité.
+- Les tests synthétiques protègent des comportements isolés ; ils ne couvrent pas toutes les révisions de puces, tous les timings analogiques ni tous les jeux.
+- Le DMC, les fetchs du PPU et les événements de bus restent des chantiers de précision matérielle. Ne pas annoncer le cœur comme cycle-exact.
 
-- Un transfert DMC qui a déjà réussi son cycle HALT doit terminer ses phases DUMMY/GET même si le canal est désactivé entre-temps ; le GET tardif ne doit pas réactiver le compteur d'octets.
-- La désactivation empêche les nouveaux fetchs, mais ne doit pas jeter un octet déjà présent dans le sample buffer : l'unité de sortie continue à le consommer.
-- Une désactivation avant le fetch doit annuler la demande de démarrage différée.
