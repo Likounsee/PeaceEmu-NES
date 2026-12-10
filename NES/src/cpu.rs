@@ -2707,6 +2707,98 @@ mod reset_cycle_regressions {
 
 
 
+
+#[cfg(test)]
+mod branch_and_reset_bus_matrix_regressions {
+    use super::*;
+    use crate::bus::CpuBusAccessKind;
+
+    const BRANCHES: [(u8, u8, bool); 8] = [
+        (0x10, flags::NEGATIVE, false), // BPL
+        (0x30, flags::NEGATIVE, true),  // BMI
+        (0x50, flags::OVERFLOW, false), // BVC
+        (0x70, flags::OVERFLOW, true),  // BVS
+        (0x90, flags::CARRY, false),    // BCC
+        (0xB0, flags::CARRY, true),     // BCS
+        (0xD0, flags::ZERO, false),     // BNE
+        (0xF0, flags::ZERO, true),      // BEQ
+    ];
+
+    fn execute_branch(opcode: u8, status: u8, pc: u16, offset: u8)
+        -> (Cpu, CpuBus, StepResult, Vec<u16>, u16)
+    {
+        let mut bus = CpuBus::new();
+        bus.write(pc, opcode);
+        bus.write(pc.wrapping_add(1), offset);
+        let mut cpu = Cpu::new();
+        cpu.set_pc(pc);
+        cpu.state.status = status | flags::UNUSED;
+        bus.clear_bus_trace();
+        bus.begin_cpu_instruction();
+        let result = cpu.step(&mut bus).unwrap();
+        let cycles = bus.end_cpu_instruction();
+        let trace = bus.bus_trace().iter()
+            .filter(|entry| entry.kind == CpuBusAccessKind::Read)
+            .map(|entry| entry.address)
+            .collect();
+        (cpu, bus, result, trace, cycles)
+    }
+
+    #[test]
+    fn all_conditional_branches_emit_the_correct_taken_and_not_taken_bus_cycles() {
+        for (opcode, mask, set_to_take) in BRANCHES {
+            let taken_status = if set_to_take { mask } else { 0 };
+            let not_taken_status = if set_to_take { 0 } else { mask };
+
+            let (cpu, _, result, trace, cycles) =
+                execute_branch(opcode, not_taken_status, 0x0600, 0x02);
+            assert_eq!(result.cycles, 2, "not-taken opcode {opcode:#04X}");
+            assert_eq!(cycles, 2, "not-taken bus cycles for {opcode:#04X}");
+            assert_eq!(cpu.state().pc, 0x0602);
+            assert_eq!(trace, [0x0600, 0x0601]);
+
+            let (cpu, _, result, trace, cycles) =
+                execute_branch(opcode, taken_status, 0x0600, 0x02);
+            assert_eq!(result.cycles, 3, "same-page opcode {opcode:#04X}");
+            assert_eq!(cycles, 3, "same-page bus cycles for {opcode:#04X}");
+            assert_eq!(cpu.state().pc, 0x0604);
+            assert_eq!(trace, [0x0600, 0x0601, 0x0602]);
+
+            let (cpu, _, result, trace, cycles) =
+                execute_branch(opcode, taken_status, 0x06FD, 0x02);
+            assert_eq!(result.cycles, 4, "page-cross opcode {opcode:#04X}");
+            assert_eq!(cycles, 4, "page-cross bus cycles for {opcode:#04X}");
+            assert_eq!(cpu.state().pc, 0x0701);
+            assert_eq!(trace, [0x06FD, 0x06FE, 0x06FF, 0x0601]);
+        }
+    }
+
+    #[test]
+    fn reset_exposes_the_seven_hardware_bus_accesses_in_order() {
+        let mut cpu = Cpu::new();
+        let mut bus = CpuBus::new();
+        bus.clear_bus_trace();
+
+        cpu.reset(&mut bus);
+
+        let trace: Vec<_> = bus.bus_trace().iter()
+            .map(|entry| (entry.kind, entry.address))
+            .collect();
+        assert_eq!(trace, [
+            (CpuBusAccessKind::Read, 0x0000),
+            (CpuBusAccessKind::Read, 0x0000),
+            (CpuBusAccessKind::Read, 0x0100),
+            (CpuBusAccessKind::Read, 0x01FF),
+            (CpuBusAccessKind::Read, 0x01FE),
+            (CpuBusAccessKind::Read, 0xFFFC),
+            (CpuBusAccessKind::Read, 0xFFFD),
+        ]);
+        assert_eq!(cpu.state().sp, 0xFD);
+        assert_eq!(cpu.total_cycles(), 7);
+        assert_eq!(bus.cpu_cycle(), 7);
+    }
+}
+
 #[cfg(test)]
 mod opcode_matrix_regressions {
     use super::*;
