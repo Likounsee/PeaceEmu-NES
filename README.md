@@ -46,6 +46,7 @@ Le dépôt contient des workflows de vérification dans `.github/workflows/`. Le
 ### Changements vérifiés le 10 décembre 2026
 
 - Validation des 256 valeurs d'opcode : un test dédié vérifie que chaque octet possède un chemin d'exécution défini sur un CPU frais. Cela ne certifie pas l'exactitude de chaque opcode non officiel ni le timing matériel exact.
+- CPU/RMW : matrice de 42 cas couvrant les six familles composites non officielles et les sept modes d'adressage ; elle vérifie les lectures factices, les écritures de l'ancienne puis de la nouvelle valeur et les cycles nominaux. Tests confirmés sur stable et Rust 1.78.
 - Validation de l'entrée machine : une phase de démarrage PPU invalide renvoie une erreur typée au lieu de provoquer un panic.
 - APU : correction de trois boucles signalées par Clippy, sans changement de comportement attendu.
 - PPU : correction d'une boucle de test signalée par Clippy.
