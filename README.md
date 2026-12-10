@@ -20,7 +20,7 @@ Le dépôt contient un cœur Rust fonctionnel en cours de développement : CPU R
 - Bus avec RAM miroir, registres matériels, deux manettes série, DMA OAM et accès DMC initial.
 - Parseur iNES legacy et plusieurs mappers implémentés localement ; la liste précise, les variantes et les limites NES 2.0 sont détaillées dans [NES/README.md](NES/README.md).
 - PPU avec registres, mémoire vidéo, timing de balayage et rendu progressif 256×240 ; plusieurs opérations sont synchronisées par dot, mais le pipeline 2C02 complet n'est pas encore reproduit.
-- L'évaluation des sprites est désactivée sur la pré-scanline 2C02 ; la première ligne visible commence sans sprites, puis l'évaluation dot-par-dot reprend sur les lignes visibles.
+- L'évaluation des sprites est désactivée sur la pré-scanline 2C02, mais les fetchs de sprites restent actifs et consomment les huit slots de secondaire OAM conservés depuis la dernière ligne visible. La ligne 0 peut donc réutiliser ces données résiduelles ; le détecteur de sprite 0 reste neutralisé pour cette transition.
 - L'évaluation OAM démarre maintenant à l'adresse exacte indiquée par OAMADDR au dot 65, y compris les démarrages au milieu d'un sprite et la copie qui traverse une frontière d'entrée OAM.
 - Le compteur de sprites OAM est bien limité à six bits : il reboucle de l'entrée 63 à l'entrée 0 et ne termine l'évaluation qu'après avoir parcouru les 64 entrées depuis son point de départ.
 - APU avec génération audio approximative, séquenceur de frame et premier DMC.
@@ -51,6 +51,7 @@ Le dépôt contient des workflows de vérification dans `.github/workflows/`. Le
 - Validation de l'entrée machine : une phase de démarrage PPU invalide renvoie une erreur typée au lieu de provoquer un panic.
 - APU : correction de trois boucles signalées par Clippy, sans changement de comportement attendu.
 - PPU : correction d'une boucle de test signalée par Clippy.
+- PPU/pré-rendu : correction du chemin de fetch des sprites sur la ligne 261 pour consommer la secondaire OAM conservée, sans relancer l'évaluation primaire ; tests dédiés pour l'affichage potentiel sur la ligne 0 et l'absence d'overflow.
 - CI « NES core checks » : réussite sur Rust stable, Rust 1.78 et compatibilité Windows pour le commit précédent au lot MMC2/MMC4. La nouvelle régression a passé les tests sur stable et Rust 1.78. Les vérifications Windows du package racine et la CI diagnostique du module (ROM CPU/PPU/APU/MMC3 et build desktop) restent suivies séparément ; consulter GitHub Actions pour leur état attaché au commit correspondant.
 
 Voir [les commits récents](https://github.com/Likounsee/PeaceEmu-NES/commits/NES) et [GitHub Actions](https://github.com/Likounsee/PeaceEmu-NES/actions) pour les résultats attachés aux commits.
