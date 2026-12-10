@@ -19,6 +19,8 @@ pub enum MachineError {
     Cartridge(CartridgeError),
     /// CPU encountered an unsupported instruction.
     Cpu(CpuError),
+    /// The requested initial CPU/PPU clock-divider phase is outside 0..=2.
+    InvalidPpuStartupPhase(u8),
     /// A frame could not be reached within the safety instruction budget.
     FrameTimeout,
     /// The loaded cartridge does not declare battery-backed save RAM.
@@ -37,6 +39,7 @@ impl fmt::Display for MachineError {
         match self {
             Self::Cartridge(error) => write!(f, "invalid NES cartridge: {error}"),
             Self::Cpu(error) => write!(f, "NES CPU error: {error}"),
+            Self::InvalidPpuStartupPhase(phase) => write!(f, "invalid NES PPU startup phase {phase}; expected 0, 1, or 2"),
             Self::FrameTimeout => write!(f, "NES frame step exceeded its instruction budget"),
             Self::NoBatteryRam => write!(f, "NES cartridge does not declare battery-backed RAM"),
             Self::InvalidSaveRamLength { expected, actual } => write!(f, "invalid NES save RAM length: expected {expected} bytes, got {actual}"),
@@ -99,7 +102,9 @@ impl NesMachine {
         image: &[u8],
         ppu_startup_phase: u8,
     ) -> Result<Self, MachineError> {
-        assert!(ppu_startup_phase < 3, "PPU startup phase must be 0, 1, or 2");
+        if ppu_startup_phase >= 3 {
+            return Err(MachineError::InvalidPpuStartupPhase(ppu_startup_phase));
+        }
         let cartridge = Cartridge::parse(image)?;
         let battery_backed = image.get(6).is_some_and(|flags| flags & 0x02 != 0);
         let mut bus = CpuBus::new();
@@ -1287,6 +1292,15 @@ mod tests {
         assert_eq!(a, [1, 0, 0, 0, 0, 0, 0, 1]);
         assert_eq!(b, [0, 1, 0, 0, 0, 0, 0, 0]);
     }
+    #[test]
+    fn invalid_ppu_startup_phase_returns_a_typed_error() {
+        let image = nrom_with_program(&[0xEA]);
+        assert_eq!(
+            NesMachine::from_ines_with_ppu_startup_phase(&image, 3).unwrap_err(),
+            MachineError::InvalidPpuStartupPhase(3),
+        );
+    }
+
     #[test]
     fn selected_ppu_startup_phase_survives_console_reset() {
         let image = nrom_with_program(&[0xEA]);
