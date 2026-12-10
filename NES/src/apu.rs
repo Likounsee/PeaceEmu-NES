@@ -489,14 +489,14 @@ impl Apu {
 
     /// Applies one half-frame length-counter clock on a five-step reset.
     fn clock_half_units_once(&mut self) {
-        for channel in 0..4 {
+        for (channel, length_counter) in self.length_counters.iter_mut().enumerate() {
             let halt = match channel {
                 0 | 1 => self.registers[if channel == 0 { 0 } else { 4 }] & 0x20 != 0,
                 2 => self.registers[0x08] & 0x80 != 0,
                 _ => self.registers[0x0C] & 0x20 != 0,
             };
-            if !halt && self.length_counters[channel] > 0 {
-                self.length_counters[channel] -= 1;
+            if !halt && *length_counter > 0 {
+                *length_counter -= 1;
             }
         }
         for channel in 0..2 {
