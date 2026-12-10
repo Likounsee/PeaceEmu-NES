@@ -2793,6 +2793,50 @@ mod unofficial_rmw_bus_trace_regressions {
         }
     }
 
+
+    #[test]
+    fn every_opcode_accounts_for_each_cpu_bus_cycle() {
+        for opcode in 0u8..=u8::MAX {
+            let mut bus = CpuBus::new();
+            let mut cpu = Cpu::new();
+            cpu.set_pc(0x0600);
+            cpu.state.a = 0x55;
+            cpu.state.x = 0;
+            cpu.state.y = 0;
+            cpu.state.sp = 0xFD;
+            cpu.state.status = flags::UNUSED | flags::INTERRUPT_DISABLE;
+
+            // Keep operands and all indirect pointers deterministic and inside
+            // ordinary RAM, so this test isolates CPU microcycle accounting.
+            bus.write(0x0600, opcode);
+            bus.write(0x0601, 0x00);
+            bus.write(0x0602, 0x06);
+            bus.write(0x0000, 0x00);
+            bus.write(0x0001, 0x06);
+            bus.write(0x0600, opcode);
+            bus.write(0x0601, 0x00);
+            bus.write(0x0602, 0x06);
+            bus.write(0xFFFA, 0x00);
+            bus.write(0xFFFB, 0x06);
+            bus.write(0xFFFC, 0x00);
+            bus.write(0xFFFD, 0x06);
+            bus.write(0xFFFE, 0x00);
+            bus.write(0xFFFF, 0x06);
+
+            bus.begin_cpu_instruction();
+            let result = cpu.step(&mut bus).unwrap_or_else(|error| {
+                panic!("opcode {opcode:#04X} must have an execution path: {error}")
+            });
+            let bus_cycles = bus.end_cpu_instruction();
+
+            assert_eq!(
+                bus_cycles, u16::from(result.cycles),
+                "opcode {opcode:#04X} reports {} cycles but emitted {bus_cycles} CPU bus accesses",
+                result.cycles
+            );
+        }
+    }
+
     #[test]
     fn all_unofficial_rmw_families_emit_dummy_and_final_writes_in_every_addressing_mode() {
         let expected_cycles = [8, 5, 6, 8, 6, 7, 7];
