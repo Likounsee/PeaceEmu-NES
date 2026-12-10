@@ -559,12 +559,13 @@ impl Ppu {
 
             if self.dot == 256 && (self.scanline < 240 || self.scanline == 261) {
                 if self.scanline == 261 {
-                    // Sprite evaluation is disabled on the pre-render line. The
-                    // first visible scanline therefore starts with no active sprites;
-                    // leave secondary OAM bytes intact for the hardware's dummy
-                    // sprite-fetch bus activity, but suppress their pixel output.
+                    // OAM evaluation is disabled on the pre-render line, but the
+                    // secondary-OAM contents from the previous visible frame remain
+                    // connected to the eight sprite fetch/output units. Fetch all
+                    // eight retained slots; do not identify any as sprite zero,
+                    // whose hit detector is disabled during pre-render.
                     self.sprite_line = 0;
-                    self.sprite_line_count = 0;
+                    self.sprite_line_count = 8;
                     self.sprite_line_indices = [0xFF; 8];
                 } else if self.mask & 0x18 == 0 {
                     // Do not reuse a previous secondary-OAM snapshot when rendering
@@ -5065,28 +5066,39 @@ mod secondary_oam_latch_regressions {
     }
 
     #[test]
-    fn pre_render_scanline_leaves_the_first_visible_line_without_sprites() {
+    fn pre_render_fetch_uses_retained_secondary_oam_without_evaluating_primary_oam() {
         let cartridge = solid_sprite_cartridge();
         let mut ppu = Ppu::new();
         ppu.scanline = 261;
         ppu.dot = 255;
         ppu.mask = 0x14;
         ppu.palette[0x13] = 0x2B;
-        ppu.oam[0..4].copy_from_slice(&[0xFF, 0, 0, 16]);
+        // These are the retained secondary-OAM bytes from the prior frame.
+        ppu.sprite_line_oam[0] = [0xFF, 0, 0, 16];
+        // Primary OAM deliberately disagrees: pre-render must not rescan it.
+        ppu.oam[0..4].copy_from_slice(&[0xFF, 0, 0, 40]);
 
-        // The pre-render line fetches sprite data but does not evaluate OAM.
         ppu.tick_with_cartridge(1, Some(&cartridge));
         assert_eq!(ppu.sprite_line, 0);
-        assert_eq!(ppu.sprite_line_count, 0);
-        ppu.oam[3] = 40;
+        assert_eq!(ppu.sprite_line_count, 8,
+            "all eight retained secondary-OAM slots feed the pre-render sprite fetch");
+        assert_eq!(ppu.sprite_line_oam[0], [0xFF, 0, 0, 16]);
+        assert_eq!(ppu.sprite_line_indices, [0xFF; 8],
+            "pre-render sprite fetches must not enable sprite-zero hit detection");
+        assert_eq!(ppu.eval_count, 0,
+            "the pre-render line must not evaluate primary OAM");
 
-        // No sprite from pre-render evaluation may appear on visible scanline zero.
-        ppu.scanline = 0;
-        ppu.dot = 0;
-        ppu.tick_with_cartridge(48, Some(&cartridge));
+        // Fetch the retained slot's pattern, then advance to visible line zero.
+        ppu.tick_with_cartridge(64, Some(&cartridge));
+        ppu.tick_with_cartridge(21, Some(&cartridge));
+        assert_eq!(ppu.position(), (0, 0));
+        ppu.tick_with_cartridge(17, Some(&cartridge));
+
         let sprite_color = ppu.output_color(0x2B);
-        assert_ne!(ppu.framebuffer[16], sprite_color);
-        assert_ne!(ppu.framebuffer[40], sprite_color);
+        assert_eq!(ppu.framebuffer[16], sprite_color,
+            "the retained secondary-OAM sprite is fetched and displayed on line zero");
+        assert_ne!(ppu.framebuffer[40], sprite_color,
+            "primary OAM changes after the previous evaluation cannot alter the retained sprite");
     }
 
     #[test]
@@ -5288,16 +5300,25 @@ mod cycle_sprite_evaluator_regressions {
     }
 
     #[test]
-    fn pre_render_dots_do_not_evaluate_secondary_oam_for_scanline_zero() {
+    fn pre_render_dots_skip_primary_oam_evaluation_and_preserve_secondary_oam() {
         let mut ppu = Ppu::new();
         ppu.mask = 0x18;
+        ppu.sprite_line_oam[0] = [0xFF, 0x12, 0x34, 0x56];
+        let retained = ppu.sprite_line_oam;
         for sprite in 0..8usize {
             let base = sprite * 4;
             ppu.oam[base..base + 4].copy_from_slice(&[0xFF, sprite as u8, 0, (sprite * 8) as u8]);
         }
+
         ppu.tick(256);
+
         assert_eq!(ppu.sprite_line, 0);
-        assert_eq!(ppu.sprite_line_count, 0);
+        assert_eq!(ppu.sprite_line_count, 8,
+            "pre-render fetch consumes the eight retained secondary-OAM slots");
+        assert_eq!(ppu.sprite_line_oam, retained,
+            "pre-render must preserve secondary OAM instead of evaluating primary OAM");
+        assert_eq!(ppu.eval_count, 0,
+            "primary-OAM sprite evaluation is disabled on the pre-render line");
     }
 
     #[test]
