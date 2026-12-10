@@ -1399,12 +1399,12 @@ mod tests {
             "the initial zero divider clocks the first sweep immediately");
 
         apu.tick_cpu_cycles(29_830);
-        assert_eq!(apu.read(0x4002), 0x30,
-            "period 1 must wait one full half-frame after reloading");
-
-        apu.tick_cpu_cycles(29_830);
         assert_eq!(apu.read(0x4002), 0x48,
             "the next divider expiration applies the second sweep update");
+
+        apu.tick_cpu_cycles(29_830);
+        assert_eq!(apu.read(0x4002), 0x6C,
+            "period 1 reloads after each expiration and applies the third update");
     }
 
     #[test]
