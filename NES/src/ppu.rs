@@ -5910,10 +5910,10 @@ mod sprite_fetch_window_invalidation_regressions {
         ppu.scanline = 0;
         ppu.dot = 256;
         ppu.mask = 0x10;
-        for slot in 0..8 {
+        for (slot, sprite) in ppu.sprite_line_oam.iter_mut().enumerate() {
             // Y=0 places each sprite on scanline zero; tile and X are unique
             // so every slot follows its own pair of fetch phases.
-            ppu.sprite_line_oam[slot] = [0, slot as u8, 0, (slot * 8) as u8];
+            *sprite = [0, slot as u8, 0, (slot * 8) as u8];
         }
 
         ppu.tick(64); // Dots 257-320, including both pattern reads per slot.
