@@ -2729,3 +2729,124 @@ mod opcode_matrix_regressions {
         }
     }
 }
+
+
+#[cfg(test)]
+mod unofficial_rmw_bus_trace_regressions {
+    use super::*;
+    use crate::bus::CpuBusAccessKind;
+
+    fn trace(bus: &CpuBus) -> Vec<(CpuBusAccessKind, u16, u8)> {
+        bus.bus_trace()
+            .iter()
+            .map(|entry| (entry.kind, entry.address, entry.value))
+            .collect()
+    }
+
+    const OPCODES: [[u8; 7]; 6] = [
+        [0x03, 0x07, 0x0F, 0x13, 0x17, 0x1B, 0x1F], // SLO
+        [0x23, 0x27, 0x2F, 0x33, 0x37, 0x3B, 0x3F], // RLA
+        [0x43, 0x47, 0x4F, 0x53, 0x57, 0x5B, 0x5F], // SRE
+        [0x63, 0x67, 0x6F, 0x73, 0x77, 0x7B, 0x7F], // RRA
+        [0xC3, 0xC7, 0xCF, 0xD3, 0xD7, 0xDB, 0xDF], // DCP
+        [0xE3, 0xE7, 0xEF, 0xF3, 0xF7, 0xFB, 0xFF], // ISC
+    ];
+
+    const OPERANDS: [[u8; 2]; 7] = [
+        [0x20, 0x00], // (indirect,X)
+        [0x30, 0x00], // zero page
+        [0x00, 0x03], // absolute
+        [0x24, 0x00], // (indirect),Y
+        [0x2C, 0x00], // zero page,X
+        [0xFF, 0x02], // absolute,Y
+        [0xFF, 0x02], // absolute,X
+    ];
+
+    fn configure(bus: &mut CpuBus, cpu: &mut Cpu, mode: usize) -> u16 {
+        match mode {
+            0 => {
+                cpu.state.x = 4;
+                bus.write(0x0024, 0x00);
+                bus.write(0x0025, 0x03);
+                0x0300
+            }
+            1 => 0x0030,
+            2 => 0x0300,
+            3 => {
+                cpu.state.y = 1;
+                bus.write(0x0024, 0xFF);
+                bus.write(0x0025, 0x02);
+                0x0300
+            }
+            4 => {
+                cpu.state.x = 4;
+                0x0030
+            }
+            5 => {
+                cpu.state.y = 1;
+                0x0300
+            }
+            _ => {
+                cpu.state.x = 1;
+                0x0300
+            }
+        }
+    }
+
+    #[test]
+    fn all_unofficial_rmw_families_emit_dummy_and_final_writes_in_every_addressing_mode() {
+        let expected_cycles = [8, 5, 6, 8, 6, 7, 7];
+        let expected_modified = [0x04, 0x04, 0x01, 0x01, 0x01, 0x03];
+
+        for (family, opcodes) in OPCODES.iter().enumerate() {
+            for (mode, opcode) in opcodes.iter().copied().enumerate() {
+                let mut bus = CpuBus::new();
+                let mut cpu = Cpu::new();
+                cpu.set_pc(0x0600);
+                cpu.state.a = 0;
+                cpu.state.status = flags::UNUSED;
+                bus.write(0x0600, opcode);
+                bus.write(0x0601, OPERANDS[mode][0]);
+                bus.write(0x0602, OPERANDS[mode][1]);
+                let target = configure(&mut bus, &mut cpu, mode);
+                bus.write(target, 0x02);
+                bus.clear_bus_trace();
+
+                let result = cpu.step(&mut bus).unwrap();
+                let actual = trace(&bus);
+                let mut expected = vec![
+                    (CpuBusAccessKind::Read, 0x0600, opcode),
+                    (CpuBusAccessKind::Read, 0x0601, OPERANDS[mode][0]),
+                ];
+                if mode == 2 || mode >= 5 {
+                    expected.push((CpuBusAccessKind::Read, 0x0602, OPERANDS[mode][1]));
+                }
+                match mode {
+                    0 => expected.extend([
+                        (CpuBusAccessKind::Read, 0x0020, 0x00),
+                        (CpuBusAccessKind::Read, 0x0024, 0x00),
+                        (CpuBusAccessKind::Read, 0x0025, 0x03),
+                    ]),
+                    3 => expected.extend([
+                        (CpuBusAccessKind::Read, 0x0024, 0xFF),
+                        (CpuBusAccessKind::Read, 0x0025, 0x02),
+                        (CpuBusAccessKind::Read, 0x0200, 0x00),
+                    ]),
+                    4 => expected.push((CpuBusAccessKind::Read, 0x002C, 0x00)),
+                    5 | 6 => expected.push((CpuBusAccessKind::Read, 0x0200, 0x00)),
+                    _ => {}
+                }
+                expected.push((CpuBusAccessKind::Read, target, 0x02));
+                expected.push((CpuBusAccessKind::Write, target, 0x02));
+                expected.push((CpuBusAccessKind::Write, target, expected_modified[family]));
+
+                assert_eq!(result.cycles, expected_cycles[mode],
+                    "opcode {opcode:#04X}: nominal cycle count");
+                assert_eq!(actual, expected,
+                    "opcode {opcode:#04X}: bus reads and original/final RMW writes");
+                assert_eq!(bus.read(target), expected_modified[family],
+                    "opcode {opcode:#04X}: final memory value");
+            }
+        }
+    }
+}
